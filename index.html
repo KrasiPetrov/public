@@ -21,7 +21,7 @@
 
 
 <old_body onload="myFunction()">
-<body onload="makeid(15)" bgcolor=black>
+<body onload="makeid(19)" bgcolor=black>
 
 
 <p onClick="window.location.reload();" id="demo" class="center" style="font-family:verdana;font-size:40px;color:white;"></p>
@@ -36,7 +36,7 @@ function myFunction() {
 
 function makeid(length) {
    var result           = '';
-   var characters       = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%';
+   var characters       = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%_';
    var charactersLength = characters.length;
    for ( var i = 0; i < length; i++ ) {
       result += characters.charAt(Math.floor(Math.random() * charactersLength));
@@ -53,3 +53,4 @@ function makeid(length) {
 
 </body>
 </html>
+
