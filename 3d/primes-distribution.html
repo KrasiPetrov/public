@@ -40,6 +40,7 @@ function init() {
 
   camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 100);
   camera.position.set(0,0,14);
+  camera.lookAt(0,0,0);
 
   renderer = new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -53,25 +54,16 @@ function init() {
 
   for(let i=0; i<count; i++) {
     const p = primes[i];
-
     const phi = p * 2.399963229728653;
     const theta = (p % 41) * 0.153;
     const r = 0.8 + Math.log(p) * 0.5;
-
     const x = r * Math.sin(phi) * Math.cos(theta);
     const y = r * Math.sin(phi) * Math.sin(theta);
     const z = r * Math.cos(phi);
-
-    positions[i*3] = x;
-    positions[i*3+1] = y;
-    positions[i*3+2] = z;
-
+    positions[i*3] = x; positions[i*3+1] = y; positions[i*3+2] = z;
     const hue = ((p * 37) % 360) / 360;
     const c = new THREE.Color().setHSL(hue, 0.85, 0.6);
-    colors[i*3] = c.r;
-    colors[i*3+1] = c.g;
-    colors[i*3+2] = c.b;
-
+    colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
     const s = 0.03 + (p % 13) * 0.012;
     sizes[i] = s;
   }
@@ -93,6 +85,40 @@ function init() {
 
   const ambient = new THREE.AmbientLight(0x555566, 1);
   scene.add(ambient);
+
+  animate();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const time = performance.now()*0.001;
+
+  points.rotation.y += 0.005;
+  points.rotation.x += 0.003;
+
+  const pos = geometry.attributes.position;
+  const col = geometry.attributes.color;
+  const siz = geometry.attributes.size;
+
+  for(let i=0; i<count; i++) {
+    const p = primes[i];
+    const t = time * (0.08 + p*0.004);
+    pos.setXYZ(i,
+      positions[i*3] + Math.sin(t + p) * 0.12,
+      positions[i*3+1] + Math.cos(t*0.9 + p) * 0.12,
+      positions[i*3+2] + Math.sin(t*1.4 + p) * 0.08
+    );
+    const h = ((col.getX(i)*360 + time*20 + p) % 360) / 360;
+    const c = new THREE.Color().setHSL(h, 0.85, 0.6);
+    col.setXYZ(i, c.r, c.g, c.b);
+    siz.setX(i, sizes[i] * (1 + Math.sin(t) * 0.15));
+  }
+  pos.needsUpdate = true;
+  col.needsUpdate = true;
+  siz.needsUpdate = true;
+
+  material.size = 0.06 + Math.sin(time*1.5)*0.015;
+  material.opacity = 0.85 + Math.sin(time*0.9)*0.1;
 
   renderer.render(scene, camera);
 }
