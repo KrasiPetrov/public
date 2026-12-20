@@ -1,142 +1,175 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="bg">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Прости числа – 3D фрактал (алтернатива)</title>
+<title>Простите числа – 3D разпределение</title>
 <style>
-  body { margin: 0; overflow: hidden; background: #05050a; }
+  body { margin: 0; overflow: hidden; background: #020205; }
   canvas { display: block; }
+  #hint {
+    position: absolute; top: 12px; left: 12px;
+    color: #0ff; font-family: system-ui, sans-serif; font-size: 13px;
+    pointer-events: none; opacity: 0.8; text-shadow: 0 0 6px #000;
+  }
 </style>
 </head>
 <body>
+<div id="hint">Първи 500 прости числа в 3D · Двигайте мишката</div>
+
 <script type="importmap">
 {
   "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" }
 }
 </script>
+
 <script type="module">
 import * as THREE from 'three';
 
-let scene, camera, renderer, root;
-const primes = [2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97];
-const maxDepth = 8;
+let scene, camera, renderer, points, geometry, material;
+const mouse = new THREE.Vector2(0,0);
+const target = new THREE.Vector2(0,0);
+const count = 500;
+const primes = getPrimes(count);
+const basePositions = new Float32Array(count*3);
+const baseSizes = new Float32Array(count);
+
+function getPrimes(n) {
+  const res = [];
+  let num = 2;
+  while(res.length < n) {
+    let isPrime = true;
+    for(let i=2; i*i<=num; i++) {
+      if(num % i === 0) { isPrime = false; break; }
+    }
+    if(isPrime) res.push(num);
+    num++;
+  }
+  return res;
+}
 
 function init() {
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x05050a, 0.05);
+  scene.fog = new THREE.FogExp2(0x020205, 0.018);
 
-  camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 60);
-  camera.position.set(0, 1, 6);
-  camera.lookAt(0, 0, 0);
+  camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.set(0,0,14);
 
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer = new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   document.body.appendChild(renderer.domElement);
 
-  const ambient = new THREE.AmbientLight(0x404060, 0.8);
+  geometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(count*3);
+  const colors = new Float32Array(count*3);
+  const sizes = new Float32Array(count);
+
+  for(let i=0; i<count; i++) {
+    const p = primes[i];
+
+    const phi = p * 2.399963229728653;
+    const theta = (p % 41) * 0.153;
+    const r = 0.8 + Math.log(p) * 0.5;
+
+    const x = r * Math.sin(phi) * Math.cos(theta);
+    const y = r * Math.sin(phi) * Math.sin(theta);
+    const z = r * Math.cos(phi);
+
+    basePositions[i*3] = x;
+    basePositions[i*3+1] = y;
+    basePositions[i*3+2] = z;
+
+    positions[i*3] = x;
+    positions[i*3+1] = y;
+    positions[i*3+2] = z;
+
+    const hue = ((p * 37) % 360) / 360;
+    const c = new THREE.Color().setHSL(hue, 0.85, 0.6);
+    colors[i*3] = c.r;
+    colors[i*3+1] = c.g;
+    colors[i*3+2] = c.b;
+
+    const s = 0.03 + (p % 13) * 0.012;
+    baseSizes[i] = s;
+    sizes[i] = s;
+  }
+
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+  material = new THREE.PointsMaterial({
+    size: 0.07,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    sizeAttenuation: true
+  });
+
+  points = new THREE.Points(geometry, material);
+  scene.add(points);
+
+  const ambient = new THREE.AmbientLight(0x555566, 1);
   scene.add(ambient);
 
-  const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-  sun.position.set(5, 10, 6);
-  scene.add(sun);
-
-  root = new THREE.Group();
-  scene.add(root);
-
-  const start = new THREE.Vector3(0, -1.6, 0);
-  const dir = new THREE.Vector3(0, 1, 0);
-  buildBranch(start, dir, 1.5, 0.09, 0, 0);
-
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('resize', onResize);
   animate();
 }
 
-function buildBranch(start, dir, length, radius, depth, primeIndex) {
-  if (depth > maxDepth) return;
-
-  const prime = primes[primeIndex % primes.length];
-  const end = start.clone().add(dir.clone().multiplyScalar(length));
-
-  const geometry = new THREE.CylinderGeometry(radius, radius * 0.8, length, 6);
-  geometry.translate(0, length / 2, 0);
-
-  const hue = (prime * 47 + depth * 13) % 360;
-  const color = new THREE.Color().setHSL(hue / 360, 0.8, 0.55);
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    emissive: color.clone().multiplyScalar(0.3),
-    roughness: 0.35,
-    metalness: 0.1
-  });
-
-  const mesh = new THREE.Mesh(geometry, material);
-  alignMesh(mesh, start, end);
-
-  mesh.userData = {
-    prime,
-    depth,
-    primeIndex,
-    baseHue: hue,
-    randSeed: Math.random() * Math.PI * 2,
-    start,
-    dir: dir.clone()
-  };
-
-  root.add(mesh);
-
-  if (depth < maxDepth) {
-    const childLen = length * (0.65 + 0.15 / prime);
-    const childRad = radius * 0.72;
-
-    const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir);
-    if (axis.lengthSq() < 0.0001) axis.set(1, 0, 0);
-    axis.normalize();
-
-    const baseAngle = (prime * 17) % 45;
-
-    const d1 = dir.clone().applyAxisAngle(axis, baseAngle + (Math.random() - 0.5) * 0.1);
-    const d2 = dir.clone().applyAxisAngle(axis, -baseAngle + (Math.random() - 0.5) * 0.1);
-
-    buildBranch(end, d1, childLen, childRad, depth + 1, primeIndex + 1);
-    buildBranch(end, d2, childLen, childRad, depth + 1, primeIndex + 1);
-
-    if (prime === 2 && depth < maxDepth - 1) {
-      const perp = new THREE.Vector3().crossVectors(dir, d1).normalize();
-      const d3 = dir.clone().applyAxisAngle(perp, 0.3 + Math.random() * 0.2);
-      buildBranch(end, d3, childLen * 0.7, childRad * 0.7, depth + 1, primeIndex + 1);
-    }
-  }
+function onMouseMove(e) {
+  mouse.x = (e.clientX / window.innerWidth)*2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight)*2 + 1;
 }
 
-function alignMesh(mesh, start, end) {
-  const direction = new THREE.Vector3().subVectors(end, start).normalize();
-  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-  mesh.quaternion.copy(quat);
-  mesh.position.copy(start);
+function onResize() {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
 function animate() {
   requestAnimationFrame(animate);
-  const time = performance.now() * 0.001;
+  const time = performance.now()*0.001;
 
-  root.rotation.y += 0.008;
-  root.rotation.x += 0.004;
+  target.lerp(new THREE.Vector2(mouse.x, mouse.y), 0.05);
 
-  const pulse = 1 + Math.sin(time * 2) * 0.04;
-  root.scale.setScalar(pulse);
+  camera.position.x = Math.sin(time*0.4 + target.x) * 3.5;
+  camera.position.y = Math.cos(time*0.3 + target.y) * 2.5;
+  camera.position.z = 14 + Math.sin(time*0.6) * 2;
+  camera.lookAt(0,0,0);
 
-  root.traverse((child) => {
-    if (!child.isMesh) return;
-    const ud = child.userData;
-    const p = ud.prime;
-    const d = ud.depth;
-    const h = (ud.baseHue + time * 20 + Math.sin(time * 1.5 + p) * 30) % 360;
-    child.material.color.setHSL(h / 360, 0.8, 0.5 + Math.sin(time + d) * 0.05);
-    child.material.emissive.setHSL(h / 360, 0.5, 0.2 + Math.sin(time * 1.2 + d) * 0.1);
-    const wiggle = 1 + Math.sin(time * p * 0.1 + ud.randSeed) * 0.015;
-    child.scale.set(wiggle, wiggle, wiggle);
-  });
+  points.rotation.y = time * 0.12 + target.x * 0.5;
+  points.rotation.x = target.y * 0.5 + Math.sin(time*0.25)*0.15;
+
+  const pos = geometry.attributes.position;
+  const col = geometry.attributes.color;
+  const siz = geometry.attributes.size;
+
+  for(let i=0; i<count; i++) {
+    const p = primes[i];
+    const t = time * (0.08 + p*0.004);
+
+    pos.setXYZ(i,
+      basePositions[i*3] + Math.sin(t + p) * 0.12,
+      basePositions[i*3+1] + Math.cos(t*0.9 + p) * 0.12,
+      basePositions[i*3+2] + Math.sin(t*1.4 + p) * 0.08
+    );
+
+    const h = ((col.getX(i)*360 + time*20 + p) % 360) / 360;
+    const c = new THREE.Color().setHSL(h, 0.85, 0.6);
+    col.setXYZ(i, c.r, c.g, c.b);
+
+    siz.setX(i, baseSizes[i] * (1 + Math.sin(t) * 0.15));
+  }
+
+  pos.needsUpdate = true;
+  col.needsUpdate = true;
+  siz.needsUpdate = true;
+
+  material.size = 0.06 + Math.sin(time*1.5)*0.015;
+  material.opacity = 0.85 + Math.sin(time*0.9)*0.1;
 
   renderer.render(scene, camera);
 }
