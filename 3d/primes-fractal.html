@@ -12,9 +12,7 @@
 <body>
 <script type="importmap">
 {
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
-  }
+  "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" }
 }
 </script>
 <script type="module">
@@ -51,7 +49,7 @@ function init() {
   const dir = new THREE.Vector3(0, 1, 0);
   buildBranch(start, dir, 1.5, 0.09, 0, 0);
 
-  renderer.render(scene, camera);
+  animate();
 }
 
 function buildBranch(start, dir, length, radius, depth, primeIndex) {
@@ -116,6 +114,31 @@ function alignMesh(mesh, start, end) {
   const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
   mesh.quaternion.copy(quat);
   mesh.position.copy(start);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const time = performance.now() * 0.001;
+
+  root.rotation.y += 0.008;
+  root.rotation.x += 0.004;
+
+  const pulse = 1 + Math.sin(time * 2) * 0.04;
+  root.scale.setScalar(pulse);
+
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    const ud = child.userData;
+    const p = ud.prime;
+    const d = ud.depth;
+    const h = (ud.baseHue + time * 20 + Math.sin(time * 1.5 + p) * 30) % 360;
+    child.material.color.setHSL(h / 360, 0.8, 0.5 + Math.sin(time + d) * 0.05);
+    child.material.emissive.setHSL(h / 360, 0.5, 0.2 + Math.sin(time * 1.2 + d) * 0.1);
+    const wiggle = 1 + Math.sin(time * p * 0.1 + ud.randSeed) * 0.015;
+    child.scale.set(wiggle, wiggle, wiggle);
+  });
+
+  renderer.render(scene, camera);
 }
 
 init();
