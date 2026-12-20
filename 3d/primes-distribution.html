@@ -1,0 +1,103 @@
+﻿<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Прости числа – 3D разпределение</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #020205; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+let scene, camera, renderer, points, geometry, material;
+const count = 500;
+const primes = getPrimes(count);
+
+function getPrimes(n) {
+  const res = [];
+  let num = 2;
+  while(res.length < n) {
+    let isPrime = true;
+    for(let i=2; i*i<=num; i++) {
+      if(num % i === 0) { isPrime = false; break; }
+    }
+    if(isPrime) res.push(num);
+    num++;
+  }
+  return res;
+}
+
+function init() {
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x020205, 0.018);
+
+  camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.set(0,0,14);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  document.body.appendChild(renderer.domElement);
+
+  geometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(count*3);
+  const colors = new Float32Array(count*3);
+  const sizes = new Float32Array(count);
+
+  for(let i=0; i<count; i++) {
+    const p = primes[i];
+
+    const phi = p * 2.399963229728653;
+    const theta = (p % 41) * 0.153;
+    const r = 0.8 + Math.log(p) * 0.5;
+
+    const x = r * Math.sin(phi) * Math.cos(theta);
+    const y = r * Math.sin(phi) * Math.sin(theta);
+    const z = r * Math.cos(phi);
+
+    positions[i*3] = x;
+    positions[i*3+1] = y;
+    positions[i*3+2] = z;
+
+    const hue = ((p * 37) % 360) / 360;
+    const c = new THREE.Color().setHSL(hue, 0.85, 0.6);
+    colors[i*3] = c.r;
+    colors[i*3+1] = c.g;
+    colors[i*3+2] = c.b;
+
+    const s = 0.03 + (p % 13) * 0.012;
+    sizes[i] = s;
+  }
+
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+  material = new THREE.PointsMaterial({
+    size: 0.07,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    sizeAttenuation: true
+  });
+
+  points = new THREE.Points(geometry, material);
+  scene.add(points);
+
+  const ambient = new THREE.AmbientLight(0x555566, 1);
+  scene.add(ambient);
+
+  renderer.render(scene, camera);
+}
+
+init();
+</script>
+</body>
+</html>
