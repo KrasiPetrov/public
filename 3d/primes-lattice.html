@@ -1,24 +1,88 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="bg">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Прости числа – 3D кубична решетка</title>
 <style>
-  body { margin:0; background:#05050a; overflow:hidden; }
+  body { margin:0; background:#05050a; overflow:hidden; font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#e0e0ff; }
   canvas { display:block; }
+
+  /* Скрито меню по подразбиране */
+  #hud {
+    position:absolute; top:20px; left:20px;
+    pointer-events:none; text-shadow:0 0 10px rgba(0,255,255,0.35);
+    transition: opacity 0.3s ease;
+    opacity: 0;
+    display: none; /* скрито по подразбиране */
+  }
+  #hud.visible { opacity: 1; display: block; }
+  #hud * { pointer-events:auto; }
+
+  .panel {
+    background:rgba(10,12,28,0.85);
+    border:1px solid rgba(0,255,255,0.35);
+    border-radius:14px;
+    padding:18px;
+    backdrop-filter:blur(8px);
+    box-shadow:0 10px 40px rgba(0,0,0,0.8);
+    min-width:340px;
+  }
+  .panel h1 { margin:0 0 12px; font-size:15px; color:#0ff; letter-spacing:2px; text-transform:uppercase; }
+  .row { display:flex; justify-content:space-between; margin:7px 0; font-size:13px; }
+  .val { color:#ffd700; font-family:'Courier New',Courier,monospace; }
+  .dim { color:#8ba; }
+  input[type=range] { width:100%; accent-color:#0ff; margin-top:10px; cursor:pointer; }
+  .note { margin-top:14px; font-size:11.5px; color:#7ca; line-height:1.5; }
+
+  /* Бутон за показване на менюто */
+  #toggleBtn {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(0,255,255,0.15);
+    border: 1px solid rgba(0,255,255,0.35);
+    color: #0ff;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    transition: background 0.2s;
+  }
+  #toggleBtn:hover { background: rgba(0,255,255,0.3); }
 </style>
 </head>
 <body>
+<button id="toggleBtn">👁 Stats</button>
+
+<div id="hud">
+  <div class="panel">
+    <h1>Cubic Integer Lattice</h1>
+    <div class="row"><span>Radius R:</span><span class="val" id="valR">0.00</span></div>
+    <div class="row"><span>Volume V:</span><span class="val" id="valV">0.00</span></div>
+    <div class="row"><span>Total points:</span><span class="val" id="valTotal">0</span></div>
+    <div class="row"><span>Visible (gcd=1):</span><span class="val" id="valVisible">0</span></div>
+    <div class="row"><span>Ratio:</span><span class="val" id="valRatio">0.0000</span></div>
+    <div class="row"><span class="dim">Limit 1/ζ(3):</span><span class="val">0.831907</span></div>
+    <div class="row"><span class="dim">ζ(3):</span><span class="val">1.202057</span></div>
+    <div class="row"><span class="dim">π:</span><span class="val">3.141593</span></div>
+    <input type="range" id="radiusSlider" min="0" step="0.01">
+    <div class="note">Помъстете ползвача за радиуса. Златните точки са взаимно прости (НОД(x,y,z)=1). Тъмните са скрити.</div>
+  </div>
+</div>
+
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
+
 <script type="module">
 import * as THREE from 'three';
 
+// ---------- математически функции ----------
 function gcd(a,b){ while(b){ let t=b; b=a%b; a=t; } return a; }
 function gcd3(a,b,c){ return gcd(gcd(a,b), c); }
 
+// ---------- текстурка за зiarenе ----------
 function makeDotTexture() {
   const c = document.createElement('canvas'); c.width=64; c.height=64;
   const ctx = c.getContext('2d');
@@ -31,12 +95,13 @@ function makeDotTexture() {
 }
 const dotTex = makeDotTexture();
 
+// ---------- сцена ----------
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05050a);
 scene.fog = new THREE.FogExp2(0x05050a, 0.025);
 
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.01, 300);
-camera.position.set(0,0,0);
+camera.position.set(0,0,0); // поглед от центъра
 
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -50,10 +115,12 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.9);
 sun.position.set(5,10,6);
 scene.add(sun);
 
-const N = 20;
+// ---------- генериране на решетката ----------
+const N = 20;           // координати от -N до N
 const spacing = 0.22;
+const maxR = Math.sqrt(3)*N*spacing; // ръб на куба
 
-const all = [];
+const all = []; // {x,y,z,dist,visible}
 for (let x=-N; x<=N; x++) {
   for (let y=-N; y<=N; y++) {
     for (let z=-N; z<=N; z++) {
@@ -65,6 +132,7 @@ for (let x=-N; x<=N; x++) {
   }
 }
 
+// буфери за точките
 const pos = new Float32Array(all.length*3);
 const col = new Float32Array(all.length*3);
 const sz  = new Float32Array(all.length);
@@ -95,25 +163,132 @@ const mat = new THREE.PointsMaterial({
 const points = new THREE.Points(geo, mat);
 scene.add(points);
 
-function animate() {
+// ---------- централна сфера ----------
+const sphGeo = new THREE.SphereGeometry(1, 64, 64);
+const sphMat = new THREE.MeshStandardMaterial({
+  color:0xffd700, emissive:0xffd700, emissiveIntensity:0.5,
+  transparent:true, opacity:0.05, side:THREE.DoubleSide, wireframe:true
+});
+const sphere = new THREE.Mesh(sphGeo, sphMat);
+scene.add(sphere);
+
+// ---------- златни лъчи към可见 точки ----------
+const linePos = [], lineCol = [];
+all.forEach(p=>{
+  if(!p.visible) return;
+  linePos.push(0,0,0, p.x,p.y,p.z);
+  lineCol.push(1, 215/255, 0, 1, 215/255, 0);
+});
+const lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos,3));
+lineGeo.setAttribute('color', new THREE.Float32BufferAttribute(lineCol,3));
+const lineMat = new THREE.LineBasicMaterial({vertexColors:true, transparent:true, opacity:0.10});
+const lines = new THREE.LineSegments(lineGeo, lineMat);
+scene.add(lines);
+
+// ---------- интерфейс ----------
+const elR=document.getElementById('valR'), elV=document.getElementById('valV');
+const elT=document.getElementById('valTotal'), elViz=document.getElementById('valVisible');
+const elRat=document.getElementById('valRatio');
+const slider=document.getElementById('radiusSlider');
+slider.max = maxR.toFixed(2);
+slider.value = maxR;
+
+const ZETA3 = 1.202056903159594;
+const INV_ZETA3 = 1/ZETA3;
+
+function update(R){
+  elR.textContent = R.toFixed(2);
+  const V = (4/3)*Math.PI*Math.pow(R,3);
+  elV.textContent = V.toFixed(2);
+
+  const sizes = geo.attributes.size;
+  let total=0, visible=0;
+
+  for(let i=0;i<all.length;i++){
+    const d = all[i].dist;
+    let s;
+    if(d <= R){
+      total++;
+      if(all[i].visible){ visible++; s = 0.075; }
+      else s = 0.03;
+    } else {
+      s = 0.008; // почти невидими извън сферата
+    }
+    sizes.setX(i, s);
+  }
+  sizes.needsUpdate = true;
+
+  elT.textContent = total;
+  elViz.textContent = visible;
+  const ratio = total>0 ? visible/total : 0;
+  elRat.textContent = ratio.toFixed(4);
+
+  sphere.scale.setScalar(R);
+}
+
+update(maxR);
+
+slider.addEventListener('input', ()=>{
+  update(parseFloat(slider.value));
+});
+
+// ---------- бутон за показване/скриване на меню ----------
+const btn = document.getElementById('toggleBtn');
+const hud = document.getElementById('hud');
+let hudShown = false;
+btn.addEventListener('click', ()=>{
+  hudShown = !hudShown;
+  hud.classList.toggle('visible', hudShown);
+  btn.textContent = hudShown ? '🙈 Hide' : '👁 Stats';
+});
+// клавиш S за toggle
+window.addEventListener('keydown', (e)=>{
+  if(e.key.toLowerCase() === 's'){
+    hudShown = !hudShown;
+    hud.classList.toggle('visible', hudShown);
+    btn.textContent = hudShown ? '🙈 Hide' : '👁 Stats';
+  }
+});
+
+// ---------- мишка: поглед от центъра ----------
+const mouse = new THREE.Vector2(0,0);
+window.addEventListener('mousemove', e=>{
+  mouse.x = (e.clientX/window.innerWidth)*2 - 1;
+  mouse.y = -(e.clientY/window.innerHeight)*2 + 1;
+});
+
+// ---------- анимация ----------
+function animate(){
   requestAnimationFrame(animate);
   const t = performance.now()*0.001;
 
-  points.rotation.y += 0.004;
-  points.rotation.x += 0.002;
+  // камерата се禔 на място (център), но се обръща към точка върху unità сферата
+  const target = new THREE.Vector3(
+    Math.sin(mouse.y+1) * Math.cos(mouse.x+1),
+    Math.sin(mouse.y+1) * Math.sin(mouse.x+1),
+    Math.cos(mouse.y+1)
+  );
+  camera.lookAt(target);
+
+  points.rotation.y = t*0.04;
+  points.rotation.x = Math.sin(t*0.25)*0.08;
+  lines.rotation.y = t*0.04;
+  lines.rotation.x = Math.sin(t*0.25)*0.08;
 
   mat.opacity = 0.88 + Math.sin(t*2)*0.07;
+  lineMat.opacity = 0.08 + Math.sin(t*3)*0.03;
 
   renderer.render(scene, camera);
 }
-
-animate();
 
 window.addEventListener('resize', ()=>{
   camera.aspect = window.innerWidth/window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+animate();
 </script>
 </body>
 </html>
