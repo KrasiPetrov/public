@@ -1,24 +1,38 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="bg">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Прости числа – 3D разпределение</title>
+<title>Простите числа – 3D разпределение</title>
 <style>
   body { margin: 0; overflow: hidden; background: #020205; }
   canvas { display: block; }
+  #hint {
+    position: absolute; top: 12px; left: 12px;
+    color: #0ff; font-family: system-ui, sans-serif; font-size: 13px;
+    pointer-events: none; opacity: 0.8; text-shadow: 0 0 6px #000;
+  }
 </style>
 </head>
 <body>
+<div id="hint">Първи 500 прости числа в 3D · Двигайте мишката</div>
+
 <script type="importmap">
-{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+{
+  "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" }
+}
 </script>
+
 <script type="module">
 import * as THREE from 'three';
 
 let scene, camera, renderer, points, geometry, material;
+const mouse = new THREE.Vector2(0,0);
+const target = new THREE.Vector2(0,0);
 const count = 500;
 const primes = getPrimes(count);
+const basePositions = new Float32Array(count*3);
+const baseSizes = new Float32Array(count);
 
 function getPrimes(n) {
   const res = [];
@@ -40,7 +54,6 @@ function init() {
 
   camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 100);
   camera.position.set(0,0,14);
-  camera.lookAt(0,0,0);
 
   renderer = new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -54,17 +67,31 @@ function init() {
 
   for(let i=0; i<count; i++) {
     const p = primes[i];
+
     const phi = p * 2.399963229728653;
     const theta = (p % 41) * 0.153;
     const r = 0.8 + Math.log(p) * 0.5;
+
     const x = r * Math.sin(phi) * Math.cos(theta);
     const y = r * Math.sin(phi) * Math.sin(theta);
     const z = r * Math.cos(phi);
-    positions[i*3] = x; positions[i*3+1] = y; positions[i*3+2] = z;
+
+    basePositions[i*3] = x;
+    basePositions[i*3+1] = y;
+    basePositions[i*3+2] = z;
+
+    positions[i*3] = x;
+    positions[i*3+1] = y;
+    positions[i*3+2] = z;
+
     const hue = ((p * 37) % 360) / 360;
     const c = new THREE.Color().setHSL(hue, 0.85, 0.6);
-    colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+    colors[i*3] = c.r;
+    colors[i*3+1] = c.g;
+    colors[i*3+2] = c.b;
+
     const s = 0.03 + (p % 13) * 0.012;
+    baseSizes[i] = s;
     sizes[i] = s;
   }
 
@@ -86,15 +113,35 @@ function init() {
   const ambient = new THREE.AmbientLight(0x555566, 1);
   scene.add(ambient);
 
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('resize', onResize);
   animate();
+}
+
+function onMouseMove(e) {
+  mouse.x = (e.clientX / window.innerWidth)*2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight)*2 + 1;
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
 function animate() {
   requestAnimationFrame(animate);
   const time = performance.now()*0.001;
 
-  points.rotation.y += 0.005;
-  points.rotation.x += 0.003;
+  target.lerp(new THREE.Vector2(mouse.x, mouse.y), 0.05);
+
+  camera.position.x = Math.sin(time*0.4 + target.x) * 3.5;
+  camera.position.y = Math.cos(time*0.3 + target.y) * 2.5;
+  camera.position.z = 14 + Math.sin(time*0.6) * 2;
+  camera.lookAt(0,0,0);
+
+  points.rotation.y = time * 0.12 + target.x * 0.5;
+  points.rotation.x = target.y * 0.5 + Math.sin(time*0.25)*0.15;
 
   const pos = geometry.attributes.position;
   const col = geometry.attributes.color;
@@ -103,16 +150,20 @@ function animate() {
   for(let i=0; i<count; i++) {
     const p = primes[i];
     const t = time * (0.08 + p*0.004);
+
     pos.setXYZ(i,
-      positions[i*3] + Math.sin(t + p) * 0.12,
-      positions[i*3+1] + Math.cos(t*0.9 + p) * 0.12,
-      positions[i*3+2] + Math.sin(t*1.4 + p) * 0.08
+      basePositions[i*3] + Math.sin(t + p) * 0.12,
+      basePositions[i*3+1] + Math.cos(t*0.9 + p) * 0.12,
+      basePositions[i*3+2] + Math.sin(t*1.4 + p) * 0.08
     );
+
     const h = ((col.getX(i)*360 + time*20 + p) % 360) / 360;
     const c = new THREE.Color().setHSL(h, 0.85, 0.6);
     col.setXYZ(i, c.r, c.g, c.b);
-    siz.setX(i, sizes[i] * (1 + Math.sin(t) * 0.15));
+
+    siz.setX(i, baseSizes[i] * (1 + Math.sin(t) * 0.15));
   }
+
   pos.needsUpdate = true;
   col.needsUpdate = true;
   siz.needsUpdate = true;
