@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Прости числа – 3D кубична решетка</title>
 <style>
-  body { margin:0; background:#05050a; overflow:hidden; font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#e0e0ff; }
+  body { margin:0; background:#05050a; overflow:hidden; }
   canvas { display:block; }
 </style>
 </head>
@@ -95,7 +95,19 @@ const mat = new THREE.PointsMaterial({
 const points = new THREE.Points(geo, mat);
 scene.add(points);
 
-renderer.render(scene, camera);
+function animate() {
+  requestAnimationFrame(animate);
+  const t = performance.now()*0.001;
+
+  points.rotation.y += 0.004;
+  points.rotation.x += 0.002;
+
+  mat.opacity = 0.88 + Math.sin(t*2)*0.07;
+
+  renderer.render(scene, camera);
+}
+
+animate();
 
 window.addEventListener('resize', ()=>{
   camera.aspect = window.innerWidth/window.innerHeight;
