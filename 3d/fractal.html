@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="bg">
 <head>
 <meta charset="UTF-8">
@@ -7,18 +7,30 @@
 <style>
   body { margin: 0; overflow: hidden; background: #020205; }
   canvas { display: block; }
+  #hint {
+    position: absolute; top: 14px; left: 14px;
+    color: #0ff; font-family: system-ui, sans-serif; font-size: 13px;
+    pointer-events: none; opacity: 0.8; text-shadow: 0 0 6px #000;
+  }
 </style>
 </head>
 <body>
+<div id="hint">Двигайте мишката · Цветовете се променят произволно</div>
+
 <script type="importmap">
 {
-  "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" }
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
 }
 </script>
+
 <script type="module">
 import * as THREE from 'three';
 
 let scene, camera, renderer, root;
+const mouse = new THREE.Vector2(0, 0);
+const target = new THREE.Vector2(0, 0);
 const maxDepth = 9;
 
 function init() {
@@ -48,6 +60,8 @@ function init() {
   const dir = new THREE.Vector3(0, 1, 0);
   buildBranch(start, dir, 1.4, 0.08, 0);
 
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('resize', onResize);
   animate();
 }
 
@@ -113,12 +127,28 @@ function alignMesh(mesh, start, end) {
   mesh.position.copy(start);
 }
 
+function onMouseMove(e) {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const time = performance.now() * 0.001;
 
-  root.rotation.y += 0.008;
-  root.rotation.x += 0.004;
+  target.lerp(new THREE.Vector2(mouse.x, mouse.y), 0.06);
+
+  const rx = Math.sin(time * 0.7 + target.x) * 0.15 + (Math.random() - 0.5) * 0.03;
+  const ry = target.x * 1.4 + time * 0.18 + Math.cos(time * 0.5) * 0.1;
+  const rz = target.y * 0.8 + Math.sin(time * 0.3) * 0.2;
+
+  root.rotation.set(rx, ry, rz);
 
   const pulse = 1 + Math.sin(time * 3) * 0.05;
   root.scale.setScalar(pulse);
@@ -130,6 +160,11 @@ function animate() {
     const h = (ud.baseHue + time * 60 + Math.sin(time * 2 + ud.randOffset) * 40) % 360;
     child.material.color.setHSL(h / 360, 0.85, 0.5 + Math.sin(time + d) * 0.05);
     child.material.emissive.setHSL(h / 360, 0.6, 0.25 + Math.sin(time * 1.5 + d) * 0.1);
+
+    const wiggle = 1 + Math.sin(time * 4 + ud.randOffset) * 0.02;
+    child.scale.set(wiggle, wiggle, wiggle);
+
+    child.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), Math.sin(time + ud.randOffset) * 0.002);
   });
 
   renderer.render(scene, camera);
